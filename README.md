@@ -5,7 +5,7 @@
 ## Запуск с нуля (5 шагов)
 
 ```bash
-git clone https://gitlab.com/hinge-ai/hinge-ai-app && cd hinge-ai-app
+git clone https://git.21-school.ru/choppedl/hinge-ai-app.git && cd hinge-ai-app
 npm install
 cp .env.example .env        # вписать OPENAI_API_KEY (OpenAI-совместимый API: openrouter, opencode, GigaChat)
 npm run db:push             # создаёт prisma/dev.db (SQLite)
