@@ -1,0 +1,8 @@
+node_modules/
+.next/
+*.db
+*.db-journal
+.env
+.vercel
+*.tsbuildinfo
+next-env.d.ts

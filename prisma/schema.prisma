@@ -1,0 +1,61 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Session {
+  id           String        @id @default(uuid())
+  subject      String
+  grade        String
+  topic        String
+  concept      String
+  materialText String
+  createdAt    DateTime      @default(now())
+  questions    Question[]
+  votes        Vote[]
+}
+
+model Question {
+  id         String            @id @default(uuid())
+  sessionId  String
+  session    Session           @relation(fields: [sessionId], references: [id])
+  text       String
+  options    Json // [{label:"A", text, misconception}]
+  correct    String // метка правильного варианта
+  rationale  String @default("")
+  difficulty String
+  versions   QuestionVersion[]
+  createdAt  DateTime          @default(now())
+}
+
+model QuestionVersion {
+  id         String   @id @default(uuid())
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id])
+  data       Json // snapshot: {text, options, difficulty}
+  createdAt  DateTime @default(now())
+}
+
+model Vote {
+  id        String   @id @default(uuid())
+  sessionId String
+  session   Session  @relation(fields: [sessionId], references: [id])
+  option    String // A/B/C/D
+  voterId   String // anonymous per-browser id
+  createdAt DateTime @default(now())
+
+  @@unique([sessionId, voterId]) // один голос на участника в сессии
+}
+
+model LlmUsage {
+  id       String @id @default(uuid())
+  clientId String // hash IP + userAgent
+  day      String // YYYY-MM-DD
+  count    Int    @default(0)
+
+  @@unique([clientId, day])
+}
