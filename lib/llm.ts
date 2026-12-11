@@ -21,37 +21,70 @@ export async function callLlmJson(prompt: string): Promise<unknown> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) throw new Error("OPENAI_API_KEY не задан (.env).");
 
-  const res = await fetch(`${BASE_URL}/chat/completions`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: MODEL,
-      temperature: 0.4,
-      response_format: { type: "json_object" },
-      messages: [
-        {
-          role: "system",
-          content:
-            "Ты возвращаешь только валидный JSON без markdown-обёрток и пояснений.",
-        },
-        { role: "user", content: prompt },
-      ],
-    }),
-  });
-
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    throw new Error(`LLM API ${res.status}: ${body.slice(0, 300)}`);
-  }
-  const data = (await res.json()) as {
-    choices?: { message?: { content?: string } }[];
+  // До 3 попыток; ретраи только на 429/5xx (у провайдера они секундные).
+  // Худший случай: 3×15s + 1s + 3s ≈ 49s < maxDuration=60 API-роутов.
+  const ATTEMPTS = 3;
+  const PAUSES = [1000, 3000];
+  const TIMEOUT_MS = 15_000;
+  const sleep = (ms: number): Promise<void> => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    setTimeout(resolve, ms);
+    return promise;
   };
-  const content = data.choices?.[0]?.message?.content;
-  if (!content) throw new Error("LLM вернул пустой ответ.");
-  return parseLlmJson(content);
+
+  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+    if (attempt > 0) await sleep(PAUSES[attempt - 1]);
+
+    let res: Response;
+    try {
+      res = await fetch(`${BASE_URL}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+        body: JSON.stringify({
+          model: MODEL,
+          temperature: 0.4,
+          response_format: { type: "json_object" },
+          messages: [
+            {
+              role: "system",
+              content:
+                "Ты возвращаешь только валидный JSON без markdown-обёрток и пояснений.",
+            },
+            { role: "user", content: prompt },
+          ],
+        }),
+      });
+    } catch (err) {
+      // Таймаут/сеть на попытке: последняя — наружу, иначе ретрай.
+      if (attempt === ATTEMPTS - 1) throw err;
+      continue;
+    }
+
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      if ((res.status === 429 || res.status >= 500) && attempt < ATTEMPTS - 1) {
+        continue;
+      }
+      if (res.status === 429 || res.status >= 500) {
+        throw new Error(
+          `Сервис ИИ перегружен (LLM API ${res.status}). Попробуйте ещё раз через минуту.`,
+        );
+      }
+      throw new Error(`LLM API ${res.status}: ${body.slice(0, 300)}`);
+    }
+
+    const data = (await res.json()) as {
+      choices?: { message?: { content?: string } }[];
+    };
+    const content = data.choices?.[0]?.message?.content;
+    if (!content) throw new Error("LLM вернул пустой ответ.");
+    return parseLlmJson(content);
+  }
+  throw new Error("LLM API: попытки исчерпаны."); // недостижимо, для TS
 }
 
 function parseLlmJson(content: string): unknown {
