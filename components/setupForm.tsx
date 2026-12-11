@@ -55,8 +55,15 @@ export default function SetupForm({ sessionId, subject, topic, concepts }: Props
           concept: concept.trim(),
         }),
       });
-      const data = (await res.json()) as { sessionId?: string; error?: string };
-      if (!res.ok || !data.sessionId) throw new Error(data.error ?? "Ошибка генерации");
+      // Не-JSON (например, 504 Vercel при исчерпании ретраев) — не падаем с "Unexpected token".
+      const data = (await res.json().catch(() => ({}))) as {
+        sessionId?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.sessionId)
+        throw new Error(
+          data.error ?? "Сервис ИИ перегружен. Попробуйте ещё раз через минуту.",
+        );
       router.push(`/test/${sessionId}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Неизвестная ошибка");
