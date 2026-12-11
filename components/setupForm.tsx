@@ -22,6 +22,16 @@ export default function SetupForm({ sessionId, subject, topic, concepts }: Props
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  const selectedConcepts = concept.split(/,\s*/).filter(Boolean);
+
+  function toggleConcept(c: string) {
+    setConcept((prev) => {
+      const parts = prev.split(/,\s*/).filter(Boolean);
+      if (parts.includes(c)) return parts.filter((p) => p !== c).join(", ");
+      return parts.length ? `${parts.join(", ")}, ${c}` : c;
+    });
+  }
+
   function clampCount(value: string) {
     const n = Number(value);
     if (!Number.isFinite(n)) return 5;
@@ -78,7 +88,9 @@ export default function SetupForm({ sessionId, subject, topic, concepts }: Props
           placeholder="Обыкновенные дроби"
         />
 
-        <label>Уточнить понятие — необязательно</label>
+        <label>
+          Уточнить понятие <span className="muted">(необязательно)</span>
+        </label>
         <input
           value={concept}
           onChange={(e) => setConcept(e.target.value)}
@@ -90,8 +102,8 @@ export default function SetupForm({ sessionId, subject, topic, concepts }: Props
               <button
                 key={c}
                 type="button"
-                className="chip"
-                onClick={() => setConcept(c)}
+                className={`chip${selectedConcepts.includes(c) ? " chip-active" : ""}`}
+                onClick={() => toggleConcept(c)}
               >
                 {c}
               </button>

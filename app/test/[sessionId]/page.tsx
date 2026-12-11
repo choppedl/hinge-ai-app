@@ -26,14 +26,15 @@ export default async function TestPage({
       </p>
       <TestEditor
         sessionId={session.id}
+        status={session.status}
         questions={session.questions.map((q) => ({
           id: q.id,
           text: q.text,
           correct: q.correct,
-          rationale: q.rationale,
-          options: (
-            q.options as { label: string; text: string; misconception: string | null }[]
-          ).map((o) => ({ label: o.label, text: o.text, misconception: o.misconception ?? "" })),
+          options: (q.options as { label: string; text: string }[]).map((o) => ({
+            label: o.label,
+            text: o.text,
+          })),
         }))}
       />
     </>

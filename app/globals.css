@@ -92,13 +92,6 @@ button.secondary, .btn.secondary { background: var(--surface); color: var(--acce
 .bar { height: 12px; border-radius: 6px; background: var(--accent); min-width: 2px; }
 .bar-track { background: var(--bg); border-radius: 6px; height: 12px; }
 
-.recommendation { padding: 12px 16px; border-radius: 8px; font-weight: 600; }
-.rec-go { background: #dcfce7; color: var(--success); }
-.rec-reteach { background: #fef3c7; color: var(--warning); }
-.rec-groups { background: #fee2e2; color: var(--error); }
-
-.misconception { color: var(--muted); font-size: 13px; margin: 2px 0 0 44px; }
-
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); font-size: 14px; }
 
@@ -107,6 +100,8 @@ img.qr { display: block; margin: 12px auto; }
 .chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .chip { padding: 4px 12px; font-size: 13px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--fg); cursor: pointer; }
 .chip:hover { border-color: var(--accent); color: var(--accent); }
+.chip-active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip-active:hover { border-color: var(--accent); color: #fff; }
 .difficulty-row { display: flex; gap: 16px; }
 .radio-label { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 14px; color: var(--fg); }
 .radio-label input[type="radio"] { width: auto; }

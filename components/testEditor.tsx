@@ -1,41 +1,44 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
 interface OptionState {
   label: string;
   text: string;
-  misconception: string;
 }
 
 export interface QuestionState {
   id: string;
   text: string;
   correct: string;
-  rationale: string;
   options: OptionState[];
 }
 
 export default function TestEditor({
   sessionId,
+  status,
   questions,
 }: {
   sessionId: string;
+  status: string;
   questions: QuestionState[];
 }) {
   const router = useRouter();
   const [items, setItems] = useState(questions);
-  const [saving, setSaving] = useState(false);
   const [opening, setOpening] = useState(false);
-  const [saved, setSaved] = useState("");
   const [error, setError] = useState("");
 
-  function changed(item: QuestionState, original: QuestionState): boolean {
-    return (
-      item.text !== original.text ||
-      item.options.some((o, i) => o.text !== original.options[i].text)
+  // сериализованный снапшот последнего сохранённого состояния каждого вопроса
+  const savedRef = useRef<Map<string, string> | null>(null);
+  if (savedRef.current === null) {
+    savedRef.current = new Map(
+      questions.map((q) => [q.id, JSON.stringify({ text: q.text, options: q.options })]),
     );
+  }
+
+  function snapshot(item: QuestionState): string {
+    return JSON.stringify({ text: item.text, options: item.options });
   }
 
   function setItem(id: string, patch: Partial<QuestionState>) {
@@ -52,37 +55,25 @@ export default function TestEditor({
     );
   }
 
-  async function save() {
-    setSaving(true);
-    setError("");
-    setSaved("");
+  async function saveQuestion(item: QuestionState) {
+    const saved = savedRef.current;
+    if (!saved || saved.get(item.id) === snapshot(item)) return;
+    const text = item.text.trim();
+    const options = item.options.map((o) => ({ label: o.label, text: o.text.trim() }));
+    // невалидное (пустое) состояние молча не сохраняется — сохранится при следующем валидном blur
+    if (!text || options.some((o) => !o.text)) return;
     try {
-      const changedItems = items.filter((item, i) => changed(item, questions[i]));
-      if (changedItems.length === 0) {
-        setSaved("Изменений нет.");
-        return;
-      }
-      for (const item of changedItems) {
-        if (!item.text.trim() || item.options.some((o) => !o.text.trim())) {
-          throw new Error("Текст вопроса и все варианты должны быть непустыми.");
-        }
-        const res = await fetch(`/api/question/${item.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            text: item.text.trim(),
-            options: item.options.map((o) => ({ label: o.label, text: o.text.trim() })),
-          }),
-        });
-        const data = (await res.json()) as { error?: string };
-        if (!res.ok) throw new Error(data.error ?? "Ошибка сохранения");
-      }
-      setSaved("Сохранено.");
-      router.refresh();
+      const res = await fetch(`/api/question/${item.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, options }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(data.error ?? "Ошибка сохранения");
+      setItem(item.id, { text, options });
+      saved.set(item.id, JSON.stringify({ text, options }));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Неизвестная ошибка");
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -108,6 +99,7 @@ export default function TestEditor({
     <>
       {items.map((item, index) => (
         <div className="card" key={item.id}>
+          {index === 0 && <p className="muted">Изменения сохраняются автоматически</p>}
           <p className="muted">
             Вопрос {index + 1} из {items.length} · правильный ответ: <b>{item.correct}</b>
           </p>
@@ -115,6 +107,7 @@ export default function TestEditor({
           <textarea
             value={item.text}
             onChange={(e) => setItem(item.id, { text: e.target.value })}
+            onBlur={() => saveQuestion(item)}
           />
           {item.options.map((o, i) => (
             <div key={o.label} style={{ marginTop: 16 }}>
@@ -125,31 +118,25 @@ export default function TestEditor({
                 <input
                   value={o.text}
                   onChange={(e) => setOption(item.id, i, e.target.value)}
+                  onBlur={() => saveQuestion(item)}
                   placeholder={`Текст варианта ${o.label}`}
                 />
               </div>
-              {o.misconception && (
-                <p className="muted">Типичная ошибка: {o.misconception}</p>
-              )}
             </div>
           ))}
-          {item.rationale && (
-            <p className="muted">Какой ключевой шаг проверяет: {item.rationale}</p>
-          )}
         </div>
       ))}
 
       <div className="card">
-        <button onClick={save} disabled={saving}>
-          {saving ? "Сохраняем…" : "Сохранить изменения"}
-        </button>{" "}
-        <button className="btn" onClick={openTest} disabled={opening}>
-          {opening ? "Открываем…" : "Открыть тест"}
-        </button>{" "}
-        <a className="btn secondary" href={`/results/${sessionId}`}>
-          К дашборду →
-        </a>
-        {saved && <p className="success">{saved}</p>}
+        {status === "draft" ? (
+          <button className="btn" onClick={openTest} disabled={opening}>
+            {opening ? "Открываем…" : "Открыть тест"}
+          </button>
+        ) : (
+          <a className="btn" href={`/results/${sessionId}`}>
+            К дашборду →
+          </a>
+        )}
         {error && <p className="error">{error}</p>}
       </div>
     </>
