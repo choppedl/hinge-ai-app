@@ -1,26 +1,26 @@
 import type { Question, Session } from "@prisma/client";
 
-export interface QuestionDoc {
+export interface TestDoc {
   title: string;
   meta: string;
-  question: string;
-  options: { label: string; text: string; misconception: string | null; correct: boolean }[];
-  correct: string;
-  difficulty: string;
-  rationale: string;
+  questions: {
+    text: string;
+    options: { label: string; text: string; misconception: string | null; correct: boolean }[];
+    correct: string;
+    rationale: string;
+  }[];
 }
 
-export function buildQuestionDoc(q: Question, session: Session): QuestionDoc {
-  const options = (q.options as { label: string; text: string; misconception: string | null }[]).map(
-    (o) => ({ ...o, correct: o.label === q.correct }),
-  );
+/** Единый документ теста: шапка (предмет/тема/сложность) + все вопросы с вариантами. */
+export function buildTestDoc(session: Session, questions: Question[]): TestDoc {
   return {
-    title: "Вопрос-шарнир (Hinge AI)",
-    meta: `${session.subject}, ${session.grade} класс — тема: ${session.topic} (${session.concept})`,
-    question: q.text,
-    options,
-    correct: q.correct,
-    difficulty: q.difficulty,
-    rationale: q.rationale,
+    title: "Мини-тест (Hinge AI)",
+    meta: `${session.subject} — тема: ${session.topic}${session.concept ? ` (${session.concept})` : ""} · уровень сложности: ${session.difficulty}`,
+    questions: questions.map((q) => {
+      const options = (q.options as { label: string; text: string; misconception: string | null }[]).map(
+        (o) => ({ ...o, correct: o.label === q.correct }),
+      );
+      return { text: q.text, options, correct: q.correct, rationale: q.rationale };
+    }),
   };
 }

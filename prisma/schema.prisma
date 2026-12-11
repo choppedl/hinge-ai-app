@@ -8,47 +8,43 @@ datasource db {
 }
 
 model Session {
-  id           String        @id @default(uuid())
-  subject      String
-  grade        String
-  topic        String
-  concept      String
-  materialText String
-  createdAt    DateTime      @default(now())
-  questions    Question[]
-  votes        Vote[]
+  id            String     @id @default(uuid())
+  subject       String
+  topic         String
+  concept       String     @default("")
+  concepts      Json       @default("[]") // варианты понятий из анализа материала
+  materialText  String
+  difficulty    String     @default("средний") // базовый | средний | сложный — один на тест
+  questionCount Int        @default(5)
+  status        String     @default("draft") // draft | open | closed
+  createdAt     DateTime   @default(now())
+  questions     Question[]
+  votes         Vote[]
 }
 
 model Question {
-  id         String            @id @default(uuid())
-  sessionId  String
-  session    Session           @relation(fields: [sessionId], references: [id])
-  text       String
-  options    Json // [{label:"A", text, misconception}]
-  correct    String // метка правильного варианта
-  rationale  String @default("")
-  difficulty String
-  versions   QuestionVersion[]
-  createdAt  DateTime          @default(now())
-}
-
-model QuestionVersion {
-  id         String   @id @default(uuid())
-  questionId String
-  question   Question @relation(fields: [questionId], references: [id])
-  data       Json // snapshot: {text, options, difficulty}
-  createdAt  DateTime @default(now())
+  id        String   @id @default(uuid())
+  sessionId String
+  session   Session  @relation(fields: [sessionId], references: [id])
+  text      String
+  options   Json // [{label:"A", text, misconception}]
+  correct   String // метка правильного варианта
+  rationale String   @default("")
+  createdAt DateTime @default(now())
+  votes     Vote[]
 }
 
 model Vote {
   id        String   @id @default(uuid())
   sessionId String
   session   Session  @relation(fields: [sessionId], references: [id])
+  questionId String
+  question  Question @relation(fields: [questionId], references: [id])
   option    String // A/B/C/D
   voterId   String // anonymous per-browser id
   createdAt DateTime @default(now())
 
-  @@unique([sessionId, voterId]) // один голос на участника в сессии
+  @@unique([sessionId, questionId, voterId]) // один голос на вопрос на ученика
 }
 
 model LlmUsage {

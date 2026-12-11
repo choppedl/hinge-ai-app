@@ -1,11 +1,48 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { parseFile } from "@/lib/parse";
-import { generateHingeQuestion } from "@/lib/llm";
+import { buildGeneratePrompt } from "@/lib/prompt";
+import { generateTest, callLlmJson } from "@/lib/llm";
+import type { RawQuestion } from "@/lib/llm";
 import { checkQuota, clientIdFrom, consumeQuota } from "@/lib/quota";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
+
+const LABELS = ["A", "B", "C", "D"];
+
+function validateQuestion(q: RawQuestion): void {
+  if (!q.question || typeof q.question !== "string")
+    throw new Error("LLM: нет текста вопроса.");
+  if (!Array.isArray(q.options) || q.options.length !== 4)
+    throw new Error("LLM: вариантов ответа не 4.");
+  for (const [i, o] of q.options.entries()) {
+    if (o.label !== LABELS[i])
+      throw new Error(`LLM: вариант ${i + 1} имеет метку "${o.label}", ожидалась ${LABELS[i]}.`);
+    if (!o.text) throw new Error(`LLM: пустой текст варианта ${o.label}.`);
+  }
+  if (!LABELS.includes(q.correct)) throw new Error(`LLM: неверная метка correct="${q.correct}".`);
+  q.options = q.options.map((o) => ({ ...o, misconception: o.misconception || null }));
+}
+
+/** Fallback: по одному вопросу за вызов, промпт тот же + уточнение в конце. */
+async function generateOneByOne(
+  input: { subject: string; topic: string; concept: string; material: string; difficulty: string },
+  count: number,
+): Promise<RawQuestion[]> {
+  const questions: RawQuestion[] = [];
+  for (let i = 1; i <= count; i++) {
+    const prompt =
+      buildGeneratePrompt({ ...input, count: 1, material: input.material.slice(0, 8000) }) +
+      `\nСоставь вопрос ${i} из ${count}; уровень тот же.`;
+    const raw = (await callLlmJson(prompt)) as { questions?: unknown };
+    const list = Array.isArray(raw.questions) ? raw.questions : [];
+    if (list.length !== 1) throw new Error(`LLM: fallback — ожидался 1 вопрос, получено ${list.length}.`);
+    const q = list[0] as RawQuestion;
+    validateQuestion(q);
+    questions.push(q);
+  }
+  return questions;
+}
 
 export async function POST(req: Request) {
   try {
@@ -20,70 +57,69 @@ export async function POST(req: Request) {
       );
     }
 
-    const form = await req.formData();
-    const subject = String(form.get("subject") ?? "").trim();
-    const grade = String(form.get("grade") ?? "").trim();
-    const topic = String(form.get("topic") ?? "").trim();
-    const concept = String(form.get("concept") ?? "").trim();
-    const pastedText = String(form.get("material") ?? "").trim();
+    const body = (await req.json()) as {
+      sessionId?: string;
+      count?: number;
+      difficulty?: string;
+      concept?: string;
+      subject?: string;
+      topic?: string;
+    };
+    const sessionId = String(body.sessionId ?? "").trim();
+    const count = Math.floor(Number(body.count ?? 5));
+    const difficulty = String(body.difficulty ?? "средний").trim();
+    if (!sessionId)
+      return NextResponse.json({ error: "Не указана сессия." }, { status: 400 });
+    if (!Number.isFinite(count) || count < 1 || count > 10)
+      return NextResponse.json({ error: "Число вопросов — от 1 до 10." }, { status: 400 });
+    if (!["базовый", "средний", "сложный"].includes(difficulty))
+      return NextResponse.json({ error: "Неверный уровень сложности." }, { status: 400 });
 
-    if (!subject || !grade || !topic || !concept) {
-      return NextResponse.json(
-        { error: "Заполните предмет, класс, тему и понятие." },
-        { status: 400 },
-      );
-    }
+    const session = await db.session.findUnique({ where: { id: sessionId } });
+    if (!session) return NextResponse.json({ error: "Сессия не найдена." }, { status: 404 });
 
-    let material = pastedText;
-    const file = form.get("file");
-    if (file instanceof File && file.size > 0) {
-      if (file.size > 10 * 1024 * 1024)
-        return NextResponse.json({ error: "Файл больше 10 МБ." }, { status: 400 });
-      const parsed = await parseFile(file);
-      material = parsed.text;
-    }
-    if (!material) {
-      return NextResponse.json(
-        { error: "Загрузите файл с материалом урока (TXT/PDF/PPTX/DOCX) или вставьте текст." },
-        { status: 400 },
-      );
-    }
+    const concept =
+      body.concept !== undefined ? String(body.concept).trim() : session.concept;
+    const subject = String(body.subject ?? "").trim() || session.subject;
+    const topic = String(body.topic ?? "").trim() || session.topic;
 
-    const generated = await generateHingeQuestion({
+    const input = {
       subject,
-      grade,
       topic,
       concept,
-      material,
-    });
+      material: session.materialText,
+      difficulty,
+    };
 
-    // Лимит списываем только после успешной генерации
+    let questions: RawQuestion[];
+    try {
+      questions = await generateTest({ ...input, count });
+    } catch {
+      questions = await generateOneByOne(input, count);
+    }
+
+    // Лимит списываем только после успешной генерации (одно списание на тест, даже при fallback)
     await consumeQuota(clientId);
 
-    const session = await db.session.create({
-      data: {
-        subject,
-        grade,
-        topic,
-        concept,
-        materialText: material,
-        questions: {
-          create: {
-            text: generated.question,
-            options: generated.options,
-            correct: generated.correct,
-            rationale: generated.rationale,
-            difficulty: generated.difficulty,
-          },
-        },
-      },
-      include: { questions: true },
+    // Перегенерация затирает существующие вопросы сессии
+    await db.question.deleteMany({ where: { sessionId } });
+    await db.question.createMany({
+      data: questions.map((q, i) => ({
+        sessionId,
+        text: q.question,
+        options: q.options,
+        correct: q.correct,
+        rationale: q.rationale,
+        // явный порядок: createMany даёт равные now() и порядок сортировки теряется
+        createdAt: new Date(Date.now() + i),
+      })),
+    });
+    await db.session.update({
+      where: { id: sessionId },
+      data: { subject, topic, difficulty, questionCount: count, concept, status: "draft" },
     });
 
-    return NextResponse.json({
-      sessionId: session.id,
-      questionId: session.questions[0].id,
-    });
+    return NextResponse.json({ sessionId, count });
   } catch (e) {
     const message = e instanceof Error ? e.message : "Неизвестная ошибка";
     return NextResponse.json({ error: message }, { status: 500 });

@@ -1,28 +1,25 @@
-import { buildGeneratePrompt } from "./prompt";
+import { buildAnalyzePrompt, buildGeneratePrompt } from "./prompt";
 
-export interface GeneratedQuestion {
+export interface RawQuestion {
   question: string;
   options: { label: string; text: string; misconception: string | null }[];
   correct: string;
-  difficulty: string;
   rationale: string;
+}
+
+export interface MaterialAnalysis {
+  subject: string;
+  topic: string;
+  concepts: string[];
 }
 
 const BASE_URL = process.env.OPENAI_BASE_URL ?? "https://openrouter.ai/api/v1";
 const MODEL = process.env.OPENAI_MODEL ?? "openai/gpt-4o-mini";
 
-export async function generateHingeQuestion(input: {
-  subject: string;
-  grade: string;
-  topic: string;
-  concept: string;
-  material: string;
-}): Promise<GeneratedQuestion> {
+/** Один вызов LLM с ожиданием JSON-ответа. Валидация домена — на вызывающем. */
+export async function callLlmJson(prompt: string): Promise<unknown> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) throw new Error("OPENAI_API_KEY не задан (.env).");
-
-  // материалы длиннее ~8000 знаков не улучшают генерацию, но ломают лимит токенов
-  const material = input.material.slice(0, 8000);
 
   const res = await fetch(`${BASE_URL}/chat/completions`, {
     method: "POST",
@@ -40,7 +37,7 @@ export async function generateHingeQuestion(input: {
           content:
             "Ты возвращаешь только валидный JSON без markdown-обёрток и пояснений.",
         },
-        { role: "user", content: buildGeneratePrompt({ ...input, material }) },
+        { role: "user", content: prompt },
       ],
     }),
   });
@@ -57,20 +54,19 @@ export async function generateHingeQuestion(input: {
   return parseLlmJson(content);
 }
 
-function parseLlmJson(content: string): GeneratedQuestion {
+function parseLlmJson(content: string): unknown {
   // некоторые модели оборачивают JSON в ```json …```
   const cleaned = content.replace(/^```(?:json)?\s*|\s*```$/g, "").trim();
   const start = cleaned.indexOf("{");
   const end = cleaned.lastIndexOf("}");
   const raw = start >= 0 && end > start ? cleaned.slice(start, end + 1) : cleaned;
-  const obj = JSON.parse(raw) as GeneratedQuestion;
-  validate(obj);
-  return obj;
+  return JSON.parse(raw) as unknown;
 }
 
 const LABELS = ["A", "B", "C", "D"];
 
-function validate(q: GeneratedQuestion): void {
+/** Проверки одного элемента: 4 опции, метки A–D, непустые тексты, корректная correct. */
+function validateQuestion(q: RawQuestion): void {
   if (!q.question || typeof q.question !== "string")
     throw new Error("LLM: нет текста вопроса.");
   if (!Array.isArray(q.options) || q.options.length !== 4)
@@ -82,4 +78,54 @@ function validate(q: GeneratedQuestion): void {
   }
   if (!LABELS.includes(q.correct)) throw new Error(`LLM: неверная метка correct="${q.correct}".`);
   q.options = q.options.map((o) => ({ ...o, misconception: o.misconception || null }));
+}
+
+/** Анализ материала: предмет, тема и 3–5 вариантов ключевых понятий. */
+export async function analyzeMaterial(material: string): Promise<MaterialAnalysis> {
+  const raw = (await callLlmJson(buildAnalyzePrompt(material))) as Record<string, unknown>;
+  const subject = raw.subject;
+  const topic = raw.topic;
+  const concepts = raw.concepts;
+  if (!subject || typeof subject !== "string")
+    throw new Error("LLM: не удалось определить предмет.");
+  if (!topic || typeof topic !== "string")
+    throw new Error("LLM: не удалось определить тему урока.");
+  if (
+    !Array.isArray(concepts) ||
+    concepts.length < 3 ||
+    concepts.length > 5 ||
+    !concepts.every((c) => typeof c === "string" && c.trim())
+  ) {
+    throw new Error("LLM: ожидался массив из 3–5 ключевых понятий.");
+  }
+  return {
+    subject: subject.trim(),
+    topic: topic.trim(),
+    concepts: concepts.map((c) => c.trim()),
+  };
+}
+
+/** Генерация мини-теста: count вопросов за один вызов LLM. */
+export async function generateTest(input: {
+  subject: string;
+  topic: string;
+  concept: string;
+  material: string;
+  difficulty: string;
+  count: number;
+}): Promise<RawQuestion[]> {
+  // материалы длиннее ~8000 знаков не улучшают генерацию, но ломают лимит токенов
+  const material = input.material.slice(0, 8000);
+  const raw = (await callLlmJson(buildGeneratePrompt({ ...input, material }))) as {
+    questions?: unknown;
+  };
+  const list = raw.questions;
+  if (!Array.isArray(list) || list.length !== input.count)
+    throw new Error(`LLM: ожидалось ${input.count} вопросов в поле "questions".`);
+
+  const questions: RawQuestion[] = list.map((q) => {
+    validateQuestion(q as RawQuestion);
+    return q as RawQuestion;
+  });
+  return questions;
 }
