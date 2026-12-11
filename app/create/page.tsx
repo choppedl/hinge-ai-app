@@ -4,23 +4,41 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 const SUPPORTED = ".txt,.pdf,.pptx,.docx";
+const MAX_SIZE = 10 * 1024 * 1024;
 
 export default function CreatePage() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [fileName, setFileName] = useState("");
+  const [material, setMaterial] = useState("");
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
+
+    const fileInput = e.currentTarget.elements.namedItem("file") as HTMLInputElement | null;
+    const file = fileInput?.files?.[0];
+
+    if (!file && !material.trim()) {
+      setError("Загрузите файл с материалом урока или вставьте текст.");
+      return;
+    }
+    if (file && file.size > MAX_SIZE) {
+      setError("Файл больше 10 МБ.");
+      return;
+    }
+
     setBusy(true);
     try {
-      const form = new FormData(e.currentTarget);
-      const res = await fetch("/api/generate", { method: "POST", body: form });
-      const data = (await res.json()) as { questionId?: string; error?: string };
-      if (!res.ok || !data.questionId) throw new Error(data.error ?? "Ошибка генерации");
-      router.push(`/edit/${data.questionId}`);
+      const form = new FormData();
+      if (file) form.append("file", file);
+      if (material.trim()) form.append("material", material.trim());
+
+      const res = await fetch("/api/analyze", { method: "POST", body: form });
+      const data = (await res.json()) as { sessionId?: string; error?: string };
+      if (!res.ok || !data.sessionId) throw new Error(data.error ?? "Ошибка анализа");
+      router.push(`/setup/${data.sessionId}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Неизвестная ошибка");
       setBusy(false);
@@ -29,28 +47,13 @@ export default function CreatePage() {
 
   return (
     <div className="card">
-      <h1>Создать проверку понимания</h1>
+      <h1>Соберите мини-тест по материалу урока</h1>
       <p className="muted">
-        Заполните карточку урока и загрузите материал — ИИ сгенерирует вопрос-шарнир,
-        где каждый неверный вариант подписан типичной ошибкой учеников.
+        Вставьте текст урока или загрузите файл — ИИ сам определит предмет и тему
+        и предложит ключевые понятия. Останется выбрать, сколько вопросов нужно,
+        и сгенерировать мини-тест.
       </p>
       <form onSubmit={onSubmit}>
-        <label>Предмет</label>
-        <input name="subject" required placeholder="Математика" />
-
-        <label>Класс</label>
-        <select name="grade" defaultValue="5" required>
-          {[4, 5, 6, 7, 8, 9, 10, 11].map((g) => (
-            <option key={g} value={g}>{g} класс</option>
-          ))}
-        </select>
-
-        <label>Тема урока</label>
-        <input name="topic" required placeholder="Обыкновенные дроби" />
-
-        <label>Понятие, которое проверяем (перед изучением)</label>
-        <input name="concept" required placeholder="Сложение дробей с разными знаменателями" />
-
         <label>Материал урока — файл ({SUPPORTED.replaceAll(".", "").toUpperCase()})</label>
         <input
           type="file"
@@ -60,11 +63,16 @@ export default function CreatePage() {
         />
         {fileName && <p className="muted">Выбран файл: {fileName}</p>}
 
-        <label>…или вставьте текст материала</label>
-        <textarea name="material" placeholder="Текст учебника, конспект или описание темы" />
+        <label>…или вставьте текст урока/конспекта</label>
+        <textarea
+          name="material"
+          value={material}
+          onChange={(e) => setMaterial(e.target.value)}
+          placeholder="Текст учебника, конспект или описание темы"
+        />
 
         <button type="submit" disabled={busy}>
-          {busy ? "Генерируем вопрос…" : "Сгенерировать вопрос"}
+          {busy ? "Анализируем материал…" : "Анализировать материал"}
         </button>
         {error && <p className="error">{error}</p>}
       </form>
