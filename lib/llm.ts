@@ -58,9 +58,10 @@ export async function callLlmJson(prompt: string): Promise<unknown> {
           ],
         }),
       });
-    } catch (err) {
-      // Таймаут/сеть на попытке: последняя — наружу, иначе ретрай.
-      if (attempt === ATTEMPTS - 1) throw err;
+    } catch {
+      // Таймаут/сеть на попытке: ретрай; на последней — понятное сообщение вместо сырой ошибки.
+      if (attempt === ATTEMPTS - 1)
+        throw new Error("Сервис ИИ перегружен. Попробуйте ещё раз через минуту.");
       continue;
     }
 
