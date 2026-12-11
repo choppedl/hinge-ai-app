@@ -8,8 +8,8 @@
 git clone https://github.com/choppedl/hinge-ai-app.git && cd hinge-ai-app
 npm install
 # БД: Prisma Postgres через Vercel Marketplace (см. «Деплой»).
-# Скопируй переменную DATABASE_URL (postgres://…) из Vercel → Storage в .env.local
-cp .env.example .env.local   # вписать OPENAI_API_KEY (OpenAI-совместимый API: openrouter, opencode, GigaChat)
+# Скопируй переменную DATABASE_URL (postgres://…) из Vercel → Storage в .env
+cp .env.example .env         # вписать OPENAI_API_KEY (OpenAI-совместимый API; free-модели OpenRouter троттлятся с IP Vercel)
 npx prisma db push           # применить схему к Postgres
 npm run dev                  # http://localhost:3000
 ```
@@ -36,4 +36,4 @@ Next.js 15 (App Router, TS) · Prisma + PostgreSQL (Prisma Postgres на Vercel)
 
 1. Vercel: импортировать репозиторий, задать `OPENAI_API_KEY`, `OPENAI_BASE_URL`, `OPENAI_MODEL`.
 2. БД: Vercel → **Storage → Prisma Postgres → Add (Free)** — переменная `DATABASE_URL` добавится в окружения автоматически.
-3. Один раз применить схему: скопировать `DATABASE_URL` локально в `.env.local` и выполнить `npx prisma db push`.
+3. Один раз применить схему: скопировать `DATABASE_URL` локально в `.env` и выполнить `npx prisma db push`.
