@@ -58,7 +58,7 @@ const QUOTA_RE = /quota|exhausted/i;
 
 const ATTEMPTS_PER_PROVIDER = 2;
 const PAUSE_MS = 1000;
-const TIMEOUT_MS = 12_000;
+const TIMEOUT_MS = 30_000;
 const DEFAULT_BUDGET_MS = 45_000; // < maxDuration=60 API-роутов
 
 function extractChoiceContent(data: unknown): string | undefined {
