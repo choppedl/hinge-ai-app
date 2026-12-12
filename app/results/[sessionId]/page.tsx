@@ -86,6 +86,24 @@ export default function ResultsPage() {
         {worst && (
           <p className="muted">Хуже всего: вопрос {worst.index + 1} — {worst.pct}% верных</p>
         )}
+        {data.voters > 0 && (
+          <div className="summary">
+            {data.questions.map((q, i) => {
+              const pct = pctOf.get(q.id) ?? 0;
+              const tone = pct >= 80 ? "success" : pct >= 50 ? "warning" : "error";
+              return (
+                <a className="summary-row" href={`#q-${i}`} key={q.id}>
+                  <span className="muted">В{i + 1}</span>
+                  <div className="bar-track">
+                    <div className={`bar bar-${tone}`} style={{ width: `${pct}%` }} />
+                  </div>
+                  <span className="muted">{pct}%</span>
+                  {worst?.index === i && <span className="badge-worst">хуже всего</span>}
+                </a>
+              );
+            })}
+          </div>
+        )}
         <div style={{ marginTop: 12 }}>
           {data.status === "draft" && (
             <button className="btn" disabled={busy} onClick={() => setStatus("open")}>Открыть тест</button>
@@ -117,7 +135,7 @@ export default function ResultsPage() {
         const pct = pctOf.get(q.id) ?? 0;
         const maxCount = Math.max(1, ...q.options.map((o) => o.count));
         return (
-          <div className="card" key={q.id}>
+          <div className="card" key={q.id} id={`q-${i}`}>
             <p className="muted">Вопрос {i + 1}</p>
             <h2>{q.text}</h2>
             {q.options.map((o) => (
