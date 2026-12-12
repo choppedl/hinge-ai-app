@@ -41,14 +41,20 @@ function providers(): LlmProvider[] {
       model: backupModel,
       apiKey: backup,
     });
+  // Диагностический тест-режим: LLM_PRIMARY=openrouter ставит openrouter первым.
+  if (process.env.LLM_PRIMARY === "openrouter") {
+    const or = list.findIndex((p) => p.name === "openrouter");
+    if (or > 0) [list[0], list[or]] = [list[or], list[0]];
+  }
   return list;
 }
 
 // Провайдеры, чья дневная квота исчерпана, пропускаются до сброса.
 const cooldowns = new Map<string, number>();
-const QUOTA_COOLDOWN_MS = 6 * 60 * 60 * 1000;
-const RATE_COOLDOWN_MS = 30_000;
-const QUOTA_RE = /quota|exhausted|rate.?limit|too many/i;
+const QUOTA_COOLDOWN_MS = 60 * 60 * 1000;
+const RATE_COOLDOWN_MS = 60_000; // окно поминутного rate-limit
+const TIMEOUT_COOLDOWN_MS = 30_000; // зависший провайдер не пробуем 30s
+const QUOTA_RE = /quota|exhausted/i;
 
 const ATTEMPTS_PER_PROVIDER = 2;
 const PAUSE_MS = 1000;
@@ -83,7 +89,8 @@ export async function callLlmJson(
 ): Promise<unknown> {
   const chain = providers();
   if (chain.length === 0) throw new Error("OPENAI_API_KEY не задан (.env).");
-  const deadline = Date.now() + (opts?.budgetMs ?? DEFAULT_BUDGET_MS);
+  const chainStart = Date.now();
+  const deadline = chainStart + (opts?.budgetMs ?? DEFAULT_BUDGET_MS);
   let lastRetryable = true; // по умолчанию — перегрузка
   let lastNonRetryable: Error | null = null;
 
@@ -120,25 +127,31 @@ export async function callLlmJson(
           }),
         });
       } catch {
-        lastRetryable = true; // таймаут/сеть — пробуем следующую попытку/провайдера
+        // таймаут/сеть — ретрай, но провайдер ненадолго отдыхает
+        console.log("[llm] provider=%s отказ: timeout", p.name);
+        cooldowns.set(p.name, Date.now() + TIMEOUT_COOLDOWN_MS);
+        lastRetryable = true;
         continue;
       }
 
       if (!res.ok) {
         const body = await res.text().catch(() => "");
         if (res.status === 429) {
-          // квота на день — провайдер отдыхает до сброса; иначе короткий cooldown
+          const reason = QUOTA_RE.test(body) ? "429-quota" : "429-rate";
+          console.log("[llm] provider=%s отказ: %s", p.name, reason);
           cooldowns.set(
             p.name,
-            Date.now() + (QUOTA_RE.test(body) ? QUOTA_COOLDOWN_MS : RATE_COOLDOWN_MS),
+            Date.now() + (reason === "429-quota" ? QUOTA_COOLDOWN_MS : RATE_COOLDOWN_MS),
           );
           lastRetryable = true;
           break; // к следующему провайдеру, попытки не жечь
         }
         if (res.status >= 500) {
+          console.log("[llm] provider=%s отказ: 5xx", p.name);
           lastRetryable = true;
           continue; // ретрай того же провайдера
         }
+        console.log("[llm] provider=%s отказ: status %d", p.name, res.status);
         lastRetryable = false;
         lastNonRetryable = new Error(`LLM API ${res.status}: ${body.slice(0, 300)}`);
         break; // конфиг/запрос — к следующему провайдеру
@@ -149,15 +162,26 @@ export async function callLlmJson(
       try {
         content = extractChoiceContent(await res.json());
       } catch {
-        lastRetryable = true; // оборванное/битое тело — ретрай/следующий провайдер
+        // зависшее/оборванное тело — ретрай, но провайдер ненадолго отдыхает
+        console.log("[llm] provider=%s отказ: timeout", p.name);
+        cooldowns.set(p.name, Date.now() + TIMEOUT_COOLDOWN_MS);
+        lastRetryable = true;
         continue;
       }
       if (!content) throw new Error("LLM вернул пустой ответ.");
+      console.log("[llm] успех через %s за %dms", p.name, Date.now() - chainStart);
       return parseLlmJson(content);
     }
+    // попытки/бюджет кончились — переключаемся на следующего провайдера
+    const idx = chain.indexOf(p);
+    const next = chain
+      .slice(idx + 1)
+      .find((q) => Date.now() >= (cooldowns.get(q.name) ?? 0));
+    console.log("[llm] переключаюсь: %s → %s", p.name, next?.name ?? "нет");
   }
 
   if (!lastRetryable && lastNonRetryable) throw lastNonRetryable;
+  console.log("[llm] все провайдеры недоступны");
   throw new Error("Сервис ИИ перегружен. Попробуйте ещё раз через минуту.");
 }
 
