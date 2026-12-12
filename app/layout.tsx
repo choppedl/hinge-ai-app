@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Topbar from "@/components/topbar";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -11,13 +12,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="ru">
       <body>
-        <header className="topbar">
-          <a href="/" className="brand">Hinge&nbsp;AI</a>
-          <nav>
-            <a href="/create">Создать</a>
-            <a href="/about">О проекте</a>
-          </nav>
-        </header>
+        <Topbar />
         <main className="container">{children}</main>
       </body>
     </html>

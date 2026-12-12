@@ -89,7 +89,9 @@ export default function LivePage() {
         ? { ...s, votes: { ...s.votes, [question.id]: option } }
         : s,
     );
-    setIndex((i) => i + 1); // после голоса — сразу следующий вопрос
+    // авто-переход только при первом ответе; переголосование оставляет на месте
+    const wasAnswered = !!votes?.[question.id];
+    setIndex((i) => (wasAnswered ? i : i + 1));
   }
 
   if (error) return <div className="card"><p className="error">{error}</p></div>;
@@ -120,13 +122,27 @@ export default function LivePage() {
 
   const done = index >= questions.length;
 
+  // Полоса пилюль: клик = переход к вопросу; закрашена = отвечен; обведена = текущий
+  const strip = (
+    <div className="qnav">
+      {questions.map((question, i) => (
+        <button
+          key={question.id}
+          className={`qnav-btn${i === index && !done ? " current" : ""}${votes?.[question.id] ? " answered" : ""}`}
+          onClick={() => setIndex(i)}
+        >
+          {i + 1}
+        </button>
+      ))}
+    </div>
+  );
+
   if (done) {
     return (
       <div className="card">
         <h2>Готово! Ответы сохранены.</h2>
-        <button className="secondary" onClick={() => setIndex(questions.length - 1)}>
-          ←
-        </button>
+        <p className="muted">Можно вернуться к любому вопросу по номеру и переголосовать.</p>
+        {strip}
       </div>
     );
   }
@@ -136,7 +152,7 @@ export default function LivePage() {
 
   return (
     <div className="card">
-      <p className="muted">Вопрос {index + 1} из {questions.length}</p>
+      {strip}
       <h2>{q.text}</h2>
       <div className="vote-grid">
         {q.options.map((o) => (
@@ -151,13 +167,8 @@ export default function LivePage() {
       </div>
       {chosen && (
         <p className="success">
-          Текущий ответ «{chosen}». Можно вернуться «←» и переголосовать.
+          Текущий ответ «{chosen}». Можно переголосовать — выберите другой вариант.
         </p>
-      )}
-      {index > 0 && (
-        <button className="secondary" onClick={() => setIndex(index - 1)}>
-          ←
-        </button>
       )}
     </div>
   );

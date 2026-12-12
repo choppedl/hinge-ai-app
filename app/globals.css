@@ -80,13 +80,25 @@ button.secondary, .btn.secondary { background: var(--surface); color: var(--acce
 }
 .option-label.correct { background: var(--success); color: #fff; border-color: var(--success); }
 
-.vote-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+.vote-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-top: 16px; }
 .vote-btn {
   padding: 20px; font-size: 20px; font-weight: 700;
+  min-width: 0; overflow-wrap: anywhere;
   background: var(--surface); color: var(--fg);
   border: 2px solid var(--border); border-radius: 10px;
 }
 .vote-btn.voted { border-color: var(--accent); color: var(--accent); }
+
+/* Полоса пилюль-навигации по вопросам: клик = переход, закрашена = отвечен */
+.qnav { display: flex; flex-wrap: wrap; gap: 8px; }
+.qnav-btn {
+  width: 34px; height: 34px; padding: 0; margin: 0;
+  border-radius: 8px; font: inherit; font-weight: 700;
+  background: var(--surface); color: var(--fg);
+  border: 2px solid var(--border); cursor: pointer;
+}
+.qnav-btn.answered { background: var(--accent); border-color: var(--accent); color: #fff; }
+.qnav-btn.current { border-color: var(--accent); color: var(--accent); }
 
 .stat-row { display: grid; grid-template-columns: 44px 1fr 60px; gap: 10px; align-items: center; margin: 8px 0; }
 .bar { height: 12px; border-radius: 6px; background: var(--accent); min-width: 2px; }
