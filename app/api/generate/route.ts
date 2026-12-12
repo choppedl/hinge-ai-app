@@ -28,14 +28,18 @@ function validateQuestion(q: RawQuestion): void {
 async function generateOneByOne(
   input: { subject: string; topic: string; concept: string; material: string; difficulty: string },
   count: number,
+  perCallBudgetMs: number,
 ): Promise<RawQuestion[]> {
   const questions: RawQuestion[] = [];
   for (let i = 1; i <= count; i++) {
     const prompt =
       buildGeneratePrompt({ ...input, count: 1, material: input.material.slice(0, 8000) }) +
       `\nСоставь вопрос ${i} из ${count}; уровень тот же.`;
-    const raw = (await callLlmJson(prompt)) as { questions?: unknown };
-    const list = Array.isArray(raw.questions) ? raw.questions : [];
+    const raw = await callLlmJson(prompt, { budgetMs: perCallBudgetMs });
+    const list =
+      raw && typeof raw === "object" && "questions" in raw && Array.isArray(raw.questions)
+        ? raw.questions
+        : [];
     if (list.length !== 1) throw new Error(`LLM: fallback — ожидался 1 вопрос, получено ${list.length}.`);
     const q = list[0] as RawQuestion;
     validateQuestion(q);
@@ -91,11 +95,16 @@ export async function POST(req: Request) {
       difficulty,
     };
 
+    // общий бюджет роута ~55s из maxDuration=60: батч до 45s, остаток — на fallback
+    const routeStart = Date.now();
     let questions: RawQuestion[];
     try {
       questions = await generateTest({ ...input, count });
-    } catch {
-      questions = await generateOneByOne(input, count);
+    } catch (e) {
+      const elapsed = Date.now() - routeStart;
+      const perCall = Math.floor((55_000 - elapsed) / count);
+      if (perCall < 8_000) throw e; // на fallback по вопросам времени нет — ошибка наружу
+      questions = await generateOneByOne(input, count, perCall);
     }
 
     // Лимит списываем только после успешной генерации (одно списание на тест, даже при fallback)
