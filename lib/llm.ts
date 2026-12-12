@@ -144,7 +144,14 @@ export async function callLlmJson(
         break; // конфиг/запрос — к следующему провайдеру
       }
 
-      const content = extractChoiceContent(await res.json());
+      // чтение тела тоже под сигналом: зависший body даёт TimeoutError здесь
+      let content: string | undefined;
+      try {
+        content = extractChoiceContent(await res.json());
+      } catch {
+        lastRetryable = true; // оборванное/битое тело — ретрай/следующий провайдер
+        continue;
+      }
       if (!content) throw new Error("LLM вернул пустой ответ.");
       return parseLlmJson(content);
     }
