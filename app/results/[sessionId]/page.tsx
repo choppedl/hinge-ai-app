@@ -90,8 +90,6 @@ export default function ResultsPage() {
             <button className="btn" disabled={busy} onClick={() => setStatus("closed")}>Закрыть тест</button>
           )}
           {data.status === "closed" && <p className="muted">Тест закрыт</p>}
-          <a className="btn secondary" href={`/api/export/pdf/${sessionId}`}>Скачать тест (PDF)</a>
-          <a className="btn secondary" href={`/api/export/docx/${sessionId}`}>Скачать тест (DOCX)</a>
         </div>
       </div>
 
