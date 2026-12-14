@@ -59,7 +59,13 @@ const QUOTA_RE = /quota|exhausted/i;
 const ATTEMPTS_PER_PROVIDER = 2;
 const PAUSE_MS = 1000;
 const TIMEOUT_MS = 30_000;
-const DEFAULT_BUDGET_MS = 45_000; // < maxDuration=60 API-роутов
+const DEFAULT_BUDGET_MS = 55_000; // < maxDuration=60 API-роутов
+
+// Reasoning-модели (nemotron и др.) тратят десятки секунд на «раздумья» и не
+// влезают в бюджет. LLM_REASONING_EFFORT=none/low/... включает параметр
+// reasoning.effort в запросе; по умолчанию параметр не отправляется —
+// провайдеры, которые его не понимают, не сломаются.
+const REASONING_EFFORT = process.env.LLM_REASONING_EFFORT;
 
 function extractChoiceContent(data: unknown): string | undefined {
   if (!data || typeof data !== "object" || !("choices" in data) || !Array.isArray(data.choices))
@@ -115,6 +121,7 @@ export async function callLlmJson(
           body: JSON.stringify({
             model: p.model,
             temperature: 0.4,
+            ...(REASONING_EFFORT && { reasoning: { effort: REASONING_EFFORT } }),
             response_format: { type: "json_object" },
             messages: [
               {
