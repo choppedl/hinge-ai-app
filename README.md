@@ -4,6 +4,8 @@
 
 ## Запуск с нуля (5 шагов)
 
+Требуется Node 18.18+ (Next.js 15 и Prisma 6 на более старых не работают).
+
 ```bash
 git clone https://github.com/choppedl/hinge-ai-app.git && cd hinge-ai-app
 npm install
