@@ -203,6 +203,20 @@ function parseLlmJson(content: string): unknown {
 
 const LABELS = ["A", "B", "C", "D"];
 
+// Смесь кириллицы и латиницы внутри слова («захватилmarshala») — дефект генерации.
+const MIXED_SCRIPT_RE = /[а-яё][a-z]|[a-z][а-яё]/i;
+
+/** Все тексты вопроса — чистая кириллица (латиница внутри русских слов недопустима). */
+function textsAreRussian(q: RawQuestion): boolean {
+  return (
+    !MIXED_SCRIPT_RE.test(q.question) &&
+    q.options.every(
+      (o) =>
+        !MIXED_SCRIPT_RE.test(o.text) && !(o.misconception && MIXED_SCRIPT_RE.test(o.misconception)),
+    )
+  );
+}
+
 /** Проверки одного элемента: 4 опции, метки A–D, непустые тексты, корректная correct. */
 function validateQuestion(q: RawQuestion): void {
   if (!q.question || typeof q.question !== "string")
@@ -254,16 +268,37 @@ export async function generateTest(input: {
 }): Promise<RawQuestion[]> {
   // материалы длиннее ~8000 знаков не улучшают генерацию, но ломают лимит токенов
   const material = input.material.slice(0, 8000);
-  const raw = (await callLlmJson(buildGeneratePrompt({ ...input, material }))) as {
-    questions?: unknown;
-  };
-  const list = raw.questions;
-  if (!Array.isArray(list) || list.length !== input.count)
-    throw new Error(`LLM: ожидалось ${input.count} вопросов в поле "questions".`);
+  const startedAt = Date.now();
 
-  const questions: RawQuestion[] = list.map((q) => {
-    validateQuestion(q as RawQuestion);
-    return q as RawQuestion;
-  });
-  return questions;
+  // структурные ошибки валидации и «захватилmarshala» лечатся одним перегоном;
+  // на повтор остаётся столько бюджета, сколько не потратила первая попытка
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const budget =
+        attempt === 0 ? undefined : DEFAULT_BUDGET_MS - (Date.now() - startedAt);
+      if (budget !== undefined && budget < 15_000)
+        throw new Error("Сервис ИИ перегружен. Попробуйте ещё раз через минуту.");
+      const raw = (await callLlmJson(buildGeneratePrompt({ ...input, material }), {
+        budgetMs: budget,
+      })) as { questions?: unknown };
+      const list = raw.questions;
+      if (!Array.isArray(list) || list.length !== input.count)
+        throw new Error(`LLM: ожидалось ${input.count} вопросов в поле "questions".`);
+
+      const questions: RawQuestion[] = list.map((q) => {
+        validateQuestion(q as RawQuestion);
+        return q as RawQuestion;
+      });
+      if (questions.some((q) => !textsAreRussian(q)))
+        throw new Error("LLM: в вопросах смешаны русские и латинские буквы.");
+      return questions;
+    } catch (e) {
+      if (attempt === 1) throw e;
+      console.log(
+        "[llm] качество: перегенерация: %s",
+        e instanceof Error ? e.message : e,
+      );
+    }
+  }
+  throw new Error("Сервис ИИ перегружен. Попробуйте ещё раз через минуту."); // недостижимо
 }
