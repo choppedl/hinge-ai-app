@@ -57,35 +57,14 @@ export default function ResultsPage() {
   if (error && !data) return <div className="card"><p className="error">{error}</p></div>;
   if (!data) return <div className="card"><p className="muted">Загрузка…</p></div>;
 
-  // исходная нумерация вопросов (порядок из API) и % верных по каждому
-  const orderIndex = new Map(data.questions.map((q, i) => [q.id, i]));
+  // % верных по каждому вопросу
   const pctOf = new Map(data.perQuestion.map((p) => [p.id, p.correctPct]));
-
-  // «хуже всего» — только среди вопросов, на которые голосовали
-  const votedQuestions = data.questions.filter((q) => q.options.some((o) => o.count > 0));
-  let worst: { index: number; pct: number } | null = null;
-  if (data.voters > 0 && votedQuestions.length > 0) {
-    const min = votedQuestions.reduce((m, q) =>
-      (pctOf.get(q.id) ?? 0) < (pctOf.get(m.id) ?? 0) ? q : m,
-    );
-    if ((pctOf.get(min.id) ?? 0) < 100) {
-      worst = { index: orderIndex.get(min.id)!, pct: pctOf.get(min.id)! };
-    }
-  }
-
-  // карточки — от худшего к лучшему; при равных % — исходный порядок
-  const sorted = data.questions
-    .map((q, i) => ({ q, i }))
-    .sort((a, b) => (pctOf.get(a.q.id) ?? 0) - (pctOf.get(b.q.id) ?? 0) || a.i - b.i);
 
   return (
     <>
       <div className="card">
         <h1>{data.subject} — {data.topic}</h1>
         <p className="muted">Вопросов в тесте: {data.questions.length} · Учеников прошло: {data.voters} · Средний % верных: {data.correctPct}%</p>
-        {worst && (
-          <p className="muted">Хуже всего: вопрос {worst.index + 1} — {worst.pct}% верных</p>
-        )}
         {data.voters > 0 && (
           <div className="summary">
             {data.questions.map((q, i) => {
@@ -98,7 +77,6 @@ export default function ResultsPage() {
                     <div className={`bar bar-${tone}`} style={{ width: `${pct}%` }} />
                   </div>
                   <span className="muted">{pct}%</span>
-                  {worst?.index === i && <span className="badge-worst">хуже всего</span>}
                 </a>
               );
             })}
@@ -131,7 +109,7 @@ export default function ResultsPage() {
         <p className="muted">Персональная ссылка на результаты (у каждого класса своя): {origin}/results/{sessionId}</p>
       </div>
 
-      {sorted.map(({ q, i }) => {
+      {data.questions.map((q, i) => {
         const pct = pctOf.get(q.id) ?? 0;
         const maxCount = Math.max(1, ...q.options.map((o) => o.count));
         return (
