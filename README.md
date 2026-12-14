@@ -32,7 +32,7 @@ npm run dev             # http://localhost:3000
 3. `/test/[sessionId]` — лёгкий редактор: правка текстов вопросов и вариантов перед запуском.
 4. `/results/[sessionId]` — QR-код и ссылка для класса; открытие/закрытие теста.
 5. `/live/[sessionId]` — класс проходит тест с телефона без логина; переголосование разрешено, пока тест открыт.
-6. `/results/[sessionId]` — статистика: распределение ответов и % верных по каждому вопросу; персональная ссылка на результаты для повторного просмотра.
+6. `/results/[sessionId]` — статистика: распределение ответов и % верных по каждому вопросу; персональная ссылка на результаты; выгрузка теста в PDF и DOCX для печати.
 
 ## Безопасность и лимиты
 
@@ -42,7 +42,7 @@ npm run dev             # http://localhost:3000
 
 ## Стек
 
-Next.js 15 (App Router, TypeScript) · Prisma + PostgreSQL (Prisma Postgres на Vercel) · LLM через OpenAI-совместимый API с failover-цепочкой (Vercel AI Gateway → OpenRouter) · парсеры: pdf-parse, mammoth (DOCX), JSZip (PPTX) · QR: qrcode.
+Next.js 15 (App Router, TypeScript) · Prisma + PostgreSQL (Prisma Postgres на Vercel) · LLM через OpenAI-совместимый API с failover-цепочкой (Vercel AI Gateway → OpenRouter) · парсеры: pdf-parse, mammoth (DOCX), JSZip (PPTX) · выгрузка: pdfkit (PDF), docx · QR: qrcode.
 
 ## Деплой
 
