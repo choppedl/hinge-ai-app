@@ -42,7 +42,6 @@ export default function AboutPage() {
         <ul>
           <li><a href="/create">Попробовать MVP</a></li>
           <li><a href="https://github.com/choppedl/hinge-ai-app" target="_blank" rel="noreferrer">Репозиторий (GitHub)</a></li>
-          <li><a href="https://hinge-ai-app.vercel.app" target="_blank" rel="noreferrer">Прод</a></li>
         </ul>
       </div>
     </>
