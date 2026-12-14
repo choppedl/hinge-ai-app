@@ -27,11 +27,12 @@ export default function AboutPage() {
         <h2>Архитектура</h2>
         <p>
           Клиент (Next.js App Router, React) ↔ сервер (API-роуты Next.js) ↔ LLM
-          (OpenAI-совместимый API — совместим с GigaChat заменой базового URL) ↔ БД
-          (SQLite через Prisma: сессии, вопросы, голоса, лимиты).
+          (OpenAI-совместимый API, failover-цепочка провайдеров: Vercel AI Gateway → OpenRouter,
+          бесплатные модели) ↔ БД (PostgreSQL через Prisma: сессии, вопросы, голоса, лимиты).
         </p>
         <ul>
           <li>Лимит: 20 генераций в сутки на пользователя.</li>
+          <li>Надёжность: при отказе провайдера (квота, лимит, таймаут) запрос автоматически уходит к резервному.</li>
           <li>Изоляция: доступ к материалам и результатам только по полному session ID — публичного списка сессий нет.</li>
         </ul>
       </div>
@@ -40,8 +41,8 @@ export default function AboutPage() {
         <h2>Ссылки</h2>
         <ul>
           <li><a href="/create">Попробовать MVP</a></li>
-          <li><a href="https://gitlab.com/hinge-ai/hinge-ai-app" target="_blank" rel="noreferrer">Репозиторий (GitLab)</a></li>
-          <li><a href="/res-card.pdf" target="_blank" rel="noreferrer">Карточка прототипа (PDF)</a></li>
+          <li><a href="https://github.com/choppedl/hinge-ai-app" target="_blank" rel="noreferrer">Репозиторий (GitHub)</a></li>
+          <li><a href="https://hinge-ai-app.vercel.app" target="_blank" rel="noreferrer">Прод</a></li>
         </ul>
       </div>
     </>
