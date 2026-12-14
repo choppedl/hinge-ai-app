@@ -270,8 +270,10 @@ export async function generateTest(input: {
   const material = input.material.slice(0, 8000);
   const startedAt = Date.now();
 
-  // структурные ошибки валидации и «захватилmarshala» лечатся одним перегоном;
-  // на повтор остаётся столько бюджета, сколько не потратила первая попытка
+  // структурные ошибки валидации (битый JSON, не то число вопросов) лечатся
+  // одним перегоном; на повтор остаётся столько бюджета, сколько не потратила
+  // первая попытка. Смесь кириллицы и латиницы НЕ бракует тест: редкая вставка
+  // правится учителем в редакторе, а ошибка при успешной генерации хуже.
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const budget =
@@ -289,13 +291,19 @@ export async function generateTest(input: {
         validateQuestion(q as RawQuestion);
         return q as RawQuestion;
       });
-      if (questions.some((q) => !textsAreRussian(q)))
-        throw new Error("LLM: в вопросах смешаны русские и латинские буквы.");
+      const flawed = questions.filter((q) => !textsAreRussian(q));
+      if (flawed.length > 0)
+        console.log(
+          "[llm] качество: %d/%d вопросов со смесью кириллицы и латиницы — пропускаю учителю: %s",
+          flawed.length,
+          questions.length,
+          flawed.map((q) => q.question.slice(0, 80)).join(" | "),
+        );
       return questions;
     } catch (e) {
       if (attempt === 1) throw e;
       console.log(
-        "[llm] качество: перегенерация: %s",
+        "[llm] перегенерация после структурной ошибки: %s",
         e instanceof Error ? e.message : e,
       );
     }
