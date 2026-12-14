@@ -10,9 +10,7 @@
   },
   "dependencies": {
     "@prisma/client": "^6.2.0",
-    "docx": "^9.1.0",
     "jszip": "^3.10.1",
-    "pdfkit": "^0.15.2",
     "mammoth": "^1.9.0",
     "next": "^15.1.0",
     "pdf-parse": "^1.1.1",
@@ -22,7 +20,6 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
-    "@types/pdfkit": "^0.13.9",
     "@types/pdf-parse": "^1.1.4",
     "@types/qrcode": "^1.5.5",
     "@types/react": "^19.0.0",
